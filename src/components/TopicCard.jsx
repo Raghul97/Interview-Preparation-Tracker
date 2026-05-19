@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { addDaysToStr } from '../hooks/useApi'
 
-const CONFIDENCE_LEVELS = ['none', 'low', 'medium', 'high']
+const CONFIDENCE_LEVELS = ['low', 'medium', 'high']
 const TIME_PRESETS      = [15, 30, 45, 60, 90, 120]
 
 export function formatTime(mins) {
@@ -42,8 +42,34 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
   const [newUrl, setNewUrl]           = useState('')
   const [rescheduling, setRescheduling] = useState(false)
   const [rescheduleDate, setRescheduleDate] = useState(topic.scheduledDate)
+  const cardRef = useRef(null)
 
   const resources = topic.resources || []
+
+  // When expanded, nudge only the nearest vertical scroll container just enough
+  // to show the bottom of the card. Avoids triggering any horizontal scroll.
+  useEffect(() => {
+    if (!expanded || !cardRef.current) return
+    const card = cardRef.current
+    let el = card.parentElement
+    while (el && el !== document.documentElement) {
+      const { overflowY } = window.getComputedStyle(el)
+      if (overflowY === 'auto' || overflowY === 'scroll') {
+        const cardBottom   = card.getBoundingClientRect().bottom
+        const parentBottom = el.getBoundingClientRect().bottom
+        if (cardBottom > parentBottom) {
+          el.scrollBy({ top: cardBottom - parentBottom + 16, behavior: 'smooth' })
+        }
+        return
+      }
+      el = el.parentElement
+    }
+    // Fallback: page scroll
+    const cardBottom = card.getBoundingClientRect().bottom
+    if (cardBottom > window.innerHeight) {
+      window.scrollBy({ top: cardBottom - window.innerHeight + 16, behavior: 'smooth' })
+    }
+  }, [expanded])
 
   function handleComplete(e) {
     e.stopPropagation()
@@ -51,7 +77,7 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
   }
 
   function handleConfidence(level) {
-    onUpdate(topic.id, { confidence: level })
+    onUpdate(topic.id, { confidence: topic.confidence === level ? 'none' : level })
   }
 
   function handleCycleTime(e) {
@@ -97,7 +123,7 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
   }
 
   return (
-    <div className={`topic-card${topic.completed ? ' completed' : ''}`}>
+    <div ref={cardRef} className={`topic-card${topic.completed ? ' completed' : ''}`}>
       <div className="topic-card-header" onClick={() => setExpanded(e => !e)}>
         <button
           className={`complete-btn${topic.completed ? ' done' : ''}`}
@@ -148,7 +174,7 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
                   className={`conf-btn ${level}${topic.confidence === level ? ' active' : ''}`}
                   onClick={() => handleConfidence(level)}
                 >
-                  {level === 'none' ? '—' : level}
+                  {level}
                 </button>
               ))}
             </div>
@@ -171,7 +197,7 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
               </div>
             ) : (
               <button className="postpone-topic-btn" onClick={() => { setRescheduleDate(addDaysToStr(topic.scheduledDate, 1)); setRescheduling(true) }}>
-                Postpone to later?
+                Postpone?
               </button>
             )}
           </div>

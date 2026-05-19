@@ -150,6 +150,10 @@ export default function Dashboard() {
 
   return (
     <div className="dashboard-layout">
+      <div className="page-header">
+        <h2>Dashboard</h2>
+        <p>Your prep at a glance</p>
+      </div>
       <div className="dashboard-top">
         <div className="stats-row">
           <div className="stat-card">

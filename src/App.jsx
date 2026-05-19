@@ -3,11 +3,10 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import Sidebar from './components/Sidebar'
 import Dashboard from './pages/Dashboard'
 import PhasesPage from './pages/PhasesPage'
-import GraphPage from './pages/GraphPage'
 import LoginPage from './pages/LoginPage'
 
 function AppContent() {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
 
   if (user === undefined) {
     return <div className="loading-screen"><span className="loading-dot" /></div>
@@ -18,12 +17,15 @@ function AppContent() {
   return (
     <HashRouter>
       <div className="app">
+        <div className="mobile-topbar">
+          <span className="mobile-topbar-title">Let's Level Up</span>
+          <button className="mobile-logout-btn" onClick={logout}>Sign out</button>
+        </div>
         <Sidebar />
         <main className="main-content">
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/phases" element={<PhasesPage />} />
-            <Route path="/graph" element={<GraphPage />} />
           </Routes>
         </main>
       </div>
