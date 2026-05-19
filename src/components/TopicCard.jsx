@@ -1,6 +1,16 @@
 import { useState } from 'react'
+import { addDaysToStr } from '../hooks/useApi'
 
 const CONFIDENCE_LEVELS = ['none', 'low', 'medium', 'high']
+const TIME_PRESETS      = [15, 30, 45, 60, 90, 120]
+
+export function formatTime(mins) {
+  if (!mins) return '—'
+  if (mins < 60) return `${mins}m`
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return m ? `${h}h ${m}m` : `${h}h`
+}
 
 function ResourceList({ resources, onDelete }) {
   if (!resources.length) return null
@@ -26,10 +36,12 @@ function ResourceList({ resources, onDelete }) {
 }
 
 export default function TopicCard({ topic, onUpdate, showSection = false }) {
-  const [expanded, setExpanded] = useState(false)
-  const [notes, setNotes]       = useState(topic.notes || '')
-  const [newTitle, setNewTitle] = useState('')
-  const [newUrl, setNewUrl]     = useState('')
+  const [expanded, setExpanded]       = useState(false)
+  const [notes, setNotes]             = useState(topic.notes || '')
+  const [newTitle, setNewTitle]       = useState('')
+  const [newUrl, setNewUrl]           = useState('')
+  const [rescheduling, setRescheduling] = useState(false)
+  const [rescheduleDate, setRescheduleDate] = useState(topic.scheduledDate)
 
   const resources = topic.resources || []
 
@@ -42,6 +54,21 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
     onUpdate(topic.id, { confidence: level })
   }
 
+  function handleCycleTime(e) {
+    e.stopPropagation()
+    const current = topic.estimatedTime || 30
+    const idx     = TIME_PRESETS.indexOf(current)
+    const next    = TIME_PRESETS[(idx + 1) % TIME_PRESETS.length]
+    onUpdate(topic.id, { estimatedTime: next })
+  }
+
+  function handleRescheduleConfirm() {
+    if (rescheduleDate && rescheduleDate !== topic.scheduledDate) {
+      onUpdate(topic.id, { scheduledDate: rescheduleDate })
+    }
+    setRescheduling(false)
+  }
+
   function handleNotesBlur() {
     if (notes !== topic.notes) {
       onUpdate(topic.id, { notes })
@@ -50,7 +77,7 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
 
   function handleAddResource(e) {
     e.preventDefault()
-    if (!newTitle.trim() && !newUrl.trim()) return
+    if (!newUrl.trim()) return
     const resource = {
       id: Date.now().toString(),
       title: newTitle.trim() || newUrl.trim(),
@@ -100,6 +127,13 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
           </div>
         </div>
 
+        <button
+          className="time-badge"
+          onClick={handleCycleTime}
+          title="Click to change estimated time"
+        >
+          {formatTime(topic.estimatedTime || 30)}
+        </button>
         <button className="expand-btn">{expanded ? '▲' : '▼'}</button>
       </div>
 
@@ -118,6 +152,28 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
                 </button>
               ))}
             </div>
+            {rescheduling ? (
+              <div className="reschedule-inline">
+                <input
+                  type="date"
+                  className="reschedule-input"
+                  value={rescheduleDate}
+                  min={addDaysToStr(topic.scheduledDate, 1)}
+                  onChange={e => setRescheduleDate(e.target.value)}
+                  autoFocus
+                />
+                <button className="reschedule-confirm-btn" onClick={handleRescheduleConfirm}>
+                  Confirm
+                </button>
+                <button className="reschedule-cancel-btn" onClick={() => setRescheduling(false)}>
+                  &#215;
+                </button>
+              </div>
+            ) : (
+              <button className="postpone-topic-btn" onClick={() => { setRescheduleDate(addDaysToStr(topic.scheduledDate, 1)); setRescheduling(true) }}>
+                Postpone to later?
+              </button>
+            )}
           </div>
 
           <textarea
@@ -141,7 +197,7 @@ export default function TopicCard({ topic, onUpdate, showSection = false }) {
               />
               <input
                 className="resource-input"
-                placeholder="URL (optional)"
+                placeholder="URL"
                 value={newUrl}
                 onChange={e => setNewUrl(e.target.value)}
               />

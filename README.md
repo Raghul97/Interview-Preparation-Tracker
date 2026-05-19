@@ -118,7 +118,7 @@ npm install
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId}/topics/{topicId} {
+    match /users/{userId}/{document=**} {
       allow read, write: if request.auth.uid == userId;
     }
   }
@@ -246,6 +246,55 @@ https://<your-username>.github.io/<your-repo-name>/
 | `npm run preview` | Preview production build locally |
 
 ---
+
+## LLD Learning Flow
+
+```mermaid
+flowchart TD
+
+A[OOP]
+--> B[SOLID]
+--> C[UML]
+--> D[Patterns]
+--> E[LLD Workflow]
+--> F[Machine Coding Foundations]
+--> G[Machine Coding Core Systems]
+--> H[Machine Coding Advanced Systems]
+--> I[Event Systems]
+--> J[API Design]
+--> K[Persistence]
+--> L[Concurrency]
+--> M[Concurrency Applied Systems]
+--> N[Realtime & Monitoring]
+--> O[Backend Workflows]
+--> P[Amazon Systems]
+```
+
+## HLD Learning Flow
+
+```mermaid
+flowchart TD
+
+A[Scalability]
+--> B[CAP & Consistency]
+--> C[Load Distribution]
+--> D[SQL & NoSQL]
+--> E[Storage Scaling]
+--> F[Caching]
+--> G[Messaging & Kafka]
+--> H[Observability]
+--> I[Networking]
+--> J[Reliability]
+--> K[Security]
+--> L[AI & Agentic]
+--> M[System Design Patterns]
+--> N[Distributed Systems]
+--> O[Microservices]
+--> P[Recommendation Systems]
+--> Q[Product Systems]
+--> R[Amazon Systems]
+--> S[Interview Execution]
+```
 
 ## Notes
 

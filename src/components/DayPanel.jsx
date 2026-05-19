@@ -1,4 +1,4 @@
-import TopicCard from './TopicCard'
+import TopicCard, { formatTime } from './TopicCard'
 
 function formatDate(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number)
@@ -28,16 +28,18 @@ export default function DayPanel({ date, topics, onUpdate, section }) {
     .sort((a, b) => a.section.localeCompare(b.section))
 
   const completedCount = dayTopics.filter(t => t.completed).length
-  const showSection = !section
+  const totalMins      = dayTopics.reduce((sum, t) => sum + (t.estimatedTime || 30), 0)
+  const showSection    = !section
 
   return (
     <>
       <div className="day-panel-header">
         <h2>{formatDate(date)}</h2>
         {dayTopics.length > 0 && (
-          <span className="completion-badge">
-            {completedCount} / {dayTopics.length} done
-          </span>
+          <div className="day-panel-meta">
+            <span className="completion-badge">{completedCount} / {dayTopics.length} done</span>
+            <span className="time-total">{formatTime(totalMins)}</span>
+          </div>
         )}
       </div>
 

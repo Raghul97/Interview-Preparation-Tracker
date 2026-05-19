@@ -2,8 +2,9 @@ import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
 const NAV_ITEMS = [
-  { path: '/',       label: 'Dashboard', dotClass: 'dashboard' },
-  { path: '/phases', label: 'Sections',  dotClass: 'phases' },
+  { path: '/',       label: 'Dashboard',  dotClass: 'dashboard' },
+  { path: '/phases', label: 'Sections',   dotClass: 'phases' },
+  { path: '/graph',  label: 'Roadmap',    dotClass: 'graph' },
 ]
 
 export default function Sidebar() {

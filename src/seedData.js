@@ -1,331 +1,160 @@
-function addDays(dateStr, days) {
-  const d = new Date(dateStr)
-  d.setDate(d.getDate() + days)
-  return d.toISOString().split('T')[0]
+import TOPICS from './topics.json'
+
+function addDaysToStr(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().split('T')[0]
 }
 
-function assignDates(topics, section, perDay, startDate) {
-  return topics.map((t, i) => ({
+function localDateStr() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+}
+
+// ── Scheduler ─────────────────────────────────────────────
+//
+// Single combined daily pool — HLD/LLD and DSA share one budget so every day
+// adds up to ≈ maxDailyMins regardless of individual topic sizes.
+//
+// Phase 1 (LLD + DSA):  LLD fills the primary slot (~60 % of day), DSA fills
+//   whatever remains until the soft cap (maxDailyMins + 15 min).
+// Phase 2 (HLD + DSA):  same split, continuing the same DSA queue.
+//
+// When one queue is exhausted the other expands to use the full day budget.
+// OVERFLOW = 15 min: prevents tiny-day artefacts without letting any day
+// run more than 15 min over the target.
+
+const OVERFLOW_MINS = 15
+
+function makeTopic(section, raw, dateStr) {
+  return {
     section,
-    bucket: t.bucket,
-    title: t.title,
-    scheduledDate: addDays(startDate, Math.floor(i / perDay)),
-    completed: false,
-    confidence: 'none',
-    notes: '',
-    resources: [],
-  }))
+    bucket:        raw.bucket,
+    title:         raw.title,
+    scheduledDate: dateStr,
+    completed:     false,
+    confidence:    'none',
+    notes:         '',
+    resources:     [],
+    estimatedTime: raw.est || 30,
+  }
 }
 
-const DSA_TOPICS = [
-  { bucket: 'Phase 1 - Complexity', title: 'Time Complexity' },
-  { bucket: 'Phase 1 - Complexity', title: 'Space Complexity' },
-  { bucket: 'Phase 1 - Complexity', title: 'Big O Notation' },
-  { bucket: 'Phase 1 - Complexity', title: 'Big Theta & Big Omega' },
-  { bucket: 'Phase 1 - Complexity', title: 'Complexity Estimation Practice' },
-  { bucket: 'Phase 1 - Complexity', title: 'Optimization Analysis' },
-  { bucket: 'Phase 1 - Python Basics', title: 'List Operations' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Dict Operations' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Set Operations' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Heapq Usage' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Deque Usage' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Counter & Defaultdict' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Custom Comparator' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Priority Queue' },
-  { bucket: 'Phase 1 - Python Basics', title: 'Sorting (key/reverse)' },
-  { bucket: 'Phase 2 - Arrays', title: 'Array Traversal' },
-  { bucket: 'Phase 2 - Arrays', title: 'Prefix Sum' },
-  { bucket: 'Phase 2 - Arrays', title: 'Suffix Sum' },
-  { bucket: 'Phase 2 - Arrays', title: 'Difference Array' },
-  { bucket: 'Phase 2 - Arrays', title: 'Two Sum' },
-  { bucket: 'Phase 2 - Arrays', title: 'Product of Array Except Self' },
-  { bucket: 'Phase 2 - Arrays', title: 'Best Time to Buy and Sell Stock' },
-  { bucket: 'Phase 2 - Arrays', title: 'Longest Consecutive Sequence' },
-  { bucket: 'Phase 2 - Arrays', title: 'Top K Frequent Elements' },
-  { bucket: 'Phase 3 - Two Pointers', title: 'Valid Palindrome' },
-  { bucket: 'Phase 3 - Two Pointers', title: 'Container With Most Water' },
-  { bucket: 'Phase 3 - Two Pointers', title: 'Three Sum' },
-  { bucket: 'Phase 3 - Two Pointers', title: 'Move Zeroes' },
-  { bucket: 'Phase 4 - Sliding Window', title: 'Max Sum K Window' },
-  { bucket: 'Phase 4 - Sliding Window', title: 'Average K Window' },
-  { bucket: 'Phase 4 - Sliding Window', title: 'Longest Substring Without Repeating' },
-  { bucket: 'Phase 4 - Sliding Window', title: 'Minimum Window Substring' },
-  { bucket: 'Phase 4 - Sliding Window', title: 'Longest Repeating Character Replacement' },
-  { bucket: 'Phase 5 - Stack', title: 'Monotonic Stack Pattern' },
-  { bucket: 'Phase 5 - Stack', title: 'Expression Evaluation' },
-  { bucket: 'Phase 5 - Stack', title: 'Parentheses Matching' },
-  { bucket: 'Phase 5 - Stack', title: 'Valid Parentheses' },
-  { bucket: 'Phase 5 - Stack', title: 'Min Stack' },
-  { bucket: 'Phase 5 - Stack', title: 'Daily Temperatures' },
-  { bucket: 'Phase 5 - Stack', title: 'Largest Rectangle in Histogram' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'BFS with Queue' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Circular Queue' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Deque Patterns' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Min Heap' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Max Heap' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Priority Scheduling' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Kth Largest Element' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Task Scheduler' },
-  { bucket: 'Phase 6 - Queue & Heap', title: 'Merge K Sorted Lists' },
-  { bucket: 'Phase 7 - Binary Search', title: 'Exact Match Binary Search' },
-  { bucket: 'Phase 7 - Binary Search', title: 'Lower Bound' },
-  { bucket: 'Phase 7 - Binary Search', title: 'Upper Bound' },
-  { bucket: 'Phase 7 - Binary Search', title: 'Search Space Reduction' },
-  { bucket: 'Phase 7 - Binary Search', title: 'Search in Rotated Sorted Array' },
-  { bucket: 'Phase 7 - Binary Search', title: 'Koko Eating Bananas' },
-  { bucket: 'Phase 8 - Linked List', title: 'Reverse Linked List' },
-  { bucket: 'Phase 8 - Linked List', title: 'Detect Cycle (Floyd)' },
-  { bucket: 'Phase 8 - Linked List', title: 'Fast & Slow Pointers' },
-  { bucket: 'Phase 8 - Linked List', title: 'Merge Two Sorted Lists' },
-  { bucket: 'Phase 8 - Linked List', title: 'LRU Cache' },
-  { bucket: 'Phase 8 - Linked List', title: 'Copy List with Random Pointer' },
-  { bucket: 'Phase 9 - Trees', title: 'DFS on Trees' },
-  { bucket: 'Phase 9 - Trees', title: 'BFS on Trees' },
-  { bucket: 'Phase 9 - Trees', title: 'Inorder Traversal' },
-  { bucket: 'Phase 9 - Trees', title: 'Preorder Traversal' },
-  { bucket: 'Phase 9 - Trees', title: 'Postorder Traversal' },
-  { bucket: 'Phase 9 - Trees', title: 'BST Insert' },
-  { bucket: 'Phase 9 - Trees', title: 'BST Delete' },
-  { bucket: 'Phase 9 - Trees', title: 'Validate BST' },
-  { bucket: 'Phase 9 - Trees', title: 'Binary Tree Level Order Traversal' },
-  { bucket: 'Phase 9 - Trees', title: 'Lowest Common Ancestor' },
-  { bucket: 'Phase 9 - Trees', title: 'Diameter of Binary Tree' },
-  { bucket: 'Phase 9 - Trees', title: 'Serialize and Deserialize Binary Tree' },
-  { bucket: 'Phase 9 - Trees', title: 'Binary Tree Maximum Path Sum' },
-  { bucket: 'Phase 10 - Trie', title: 'Prefix Search' },
-  { bucket: 'Phase 10 - Trie', title: 'Trie Insert' },
-  { bucket: 'Phase 10 - Trie', title: 'Trie Delete' },
-  { bucket: 'Phase 10 - Trie', title: 'Implement Trie' },
-  { bucket: 'Phase 10 - Trie', title: 'Word Search II' },
-  { bucket: 'Phase 10 - Trie', title: 'Search Suggestions System' },
-  { bucket: 'Phase 11 - Graphs', title: 'Adjacency List Representation' },
-  { bucket: 'Phase 11 - Graphs', title: 'Matrix Representation' },
-  { bucket: 'Phase 11 - Graphs', title: 'Build a Graph' },
-  { bucket: 'Phase 11 - Graphs', title: 'Directed & Weighted Graph' },
-  { bucket: 'Phase 11 - Graphs', title: 'BFS Graph Traversal' },
-  { bucket: 'Phase 11 - Graphs', title: 'DFS Graph Traversal' },
-  { bucket: 'Phase 11 - Graphs', title: 'Number of Islands' },
-  { bucket: 'Phase 11 - Graphs', title: 'Clone Graph' },
-  { bucket: 'Phase 11 - Graphs', title: 'Flood Fill' },
-  { bucket: 'Phase 11 - Graphs', title: "Kahn's Algorithm (Topological Sort)" },
-  { bucket: 'Phase 11 - Graphs', title: 'DFS Topological Sort' },
-  { bucket: 'Phase 11 - Graphs', title: 'Course Schedule' },
-  { bucket: 'Phase 11 - Graphs', title: 'Course Schedule II' },
-  { bucket: 'Phase 11 - Graphs', title: 'Alien Dictionary' },
-  { bucket: 'Phase 11 - Graphs', title: 'Task Dependency Scheduling' },
-  { bucket: 'Phase 11 - Graphs', title: 'Union Find - Find & Union' },
-  { bucket: 'Phase 11 - Graphs', title: 'Path Compression' },
-  { bucket: 'Phase 11 - Graphs', title: 'Redundant Connection' },
-  { bucket: 'Phase 11 - Graphs', title: 'Accounts Merge' },
-  { bucket: 'Phase 11 - Graphs', title: "Dijkstra's Algorithm" },
-  { bucket: 'Phase 11 - Graphs', title: 'Bellman-Ford Algorithm' },
-  { bucket: 'Phase 11 - Graphs', title: 'Floyd-Warshall Algorithm' },
-  { bucket: 'Phase 11 - Graphs', title: 'Network Delay Time' },
-  { bucket: 'Phase 11 - Graphs', title: 'Cheapest Flights Within K Stops' },
-  { bucket: 'Phase 12 - Backtracking', title: 'Permutations' },
-  { bucket: 'Phase 12 - Backtracking', title: 'Subsets' },
-  { bucket: 'Phase 12 - Backtracking', title: 'Combination Sum' },
-  { bucket: 'Phase 12 - Backtracking', title: 'N-Queens' },
-  { bucket: 'Phase 13 - Greedy', title: 'Jump Game' },
-  { bucket: 'Phase 13 - Greedy', title: 'Task Scheduler (Greedy)' },
-  { bucket: 'Phase 13 - Greedy', title: 'Gas Station' },
-  { bucket: 'Phase 14 - Intervals', title: 'Merge Intervals' },
-  { bucket: 'Phase 14 - Intervals', title: 'Insert Interval' },
-  { bucket: 'Phase 14 - Intervals', title: 'Meeting Rooms' },
-  { bucket: 'Phase 15 - DP', title: 'Climbing Stairs' },
-  { bucket: 'Phase 15 - DP', title: 'House Robber' },
-  { bucket: 'Phase 15 - DP', title: 'Coin Change' },
-  { bucket: 'Phase 15 - DP', title: 'Unique Paths' },
-  { bucket: 'Phase 15 - DP', title: 'Minimum Path Sum' },
-  { bucket: 'Phase 15 - DP', title: 'Longest Increasing Subsequence' },
-  { bucket: 'Phase 15 - DP', title: 'Longest Common Subsequence' },
-  { bucket: 'Phase 15 - DP', title: '0/1 Knapsack' },
-  { bucket: 'Phase 15 - DP', title: 'Unbounded Knapsack' },
-  { bucket: 'Phase 15 - DP', title: 'Interval DP (Burst Balloons)' },
-  { bucket: 'Phase 15 - DP', title: 'Bitmask DP' },
-  { bucket: 'Phase 16 - Advanced Structures', title: 'Segment Tree Build' },
-  { bucket: 'Phase 16 - Advanced Structures', title: 'Segment Tree Query & Update' },
-  { bucket: 'Phase 16 - Advanced Structures', title: 'Fenwick Tree Prefix Sum' },
-  { bucket: 'Phase 16 - Advanced Structures', title: 'Fenwick Tree Update' },
-  { bucket: 'Phase 16 - Advanced Structures', title: 'Ordered Set Rank & Range Queries' },
-  { bucket: 'Phase 17 - System Problems', title: 'Leaderboard System' },
-  { bucket: 'Phase 17 - System Problems', title: 'Scheduler System' },
-  { bucket: 'Phase 17 - System Problems', title: 'LRU Cache System' },
-  { bucket: 'Phase 17 - System Problems', title: 'LFU Cache System' },
-]
+function buildSchedule(lldList, hldList, dsaList, maxDailyMins, startDate) {
+  // Primary slot ≈ 60 % of day for LLD/HLD; soft cap adds 15 min of tolerance
+  const primaryBudget  = Math.round(maxDailyMins * 0.6)
+  const primarySoftCap = primaryBudget + OVERFLOW_MINS
+  const totalSoftCap   = maxDailyMins + OVERFLOW_MINS
 
-const LLD_TOPICS = [
-  { bucket: 'Phase 1 - OOP', title: 'Class & Object' },
-  { bucket: 'Phase 1 - OOP', title: 'Encapsulation' },
-  { bucket: 'Phase 1 - OOP', title: 'Abstraction' },
-  { bucket: 'Phase 1 - OOP', title: 'Inheritance' },
-  { bucket: 'Phase 1 - OOP', title: 'Polymorphism' },
-  { bucket: 'Phase 1 - OOP', title: 'Composition over Inheritance' },
-  { bucket: 'Phase 1 - OOP', title: 'Dependency Injection' },
-  { bucket: 'Phase 1 - OOP', title: 'Coupling vs Cohesion' },
-  { bucket: 'Phase 2 - SOLID', title: 'Single Responsibility Principle' },
-  { bucket: 'Phase 2 - SOLID', title: 'Open Closed Principle' },
-  { bucket: 'Phase 2 - SOLID', title: 'Liskov Substitution Principle' },
-  { bucket: 'Phase 2 - SOLID', title: 'Interface Segregation Principle' },
-  { bucket: 'Phase 2 - SOLID', title: 'Dependency Inversion Principle' },
-  { bucket: 'Phase 3 - UML', title: 'UML Relationships' },
-  { bucket: 'Phase 3 - UML', title: 'Class Diagram' },
-  { bucket: 'Phase 3 - UML', title: 'Sequence Diagram' },
-  { bucket: 'Phase 3 - UML', title: 'Activity Diagram' },
-  { bucket: 'Phase 3 - UML', title: 'State Diagram' },
-  { bucket: 'Phase 4 - Creational Patterns', title: 'Factory Pattern' },
-  { bucket: 'Phase 4 - Creational Patterns', title: 'Abstract Factory Pattern' },
-  { bucket: 'Phase 4 - Creational Patterns', title: 'Builder Pattern' },
-  { bucket: 'Phase 4 - Creational Patterns', title: 'Singleton Pattern' },
-  { bucket: 'Phase 4 - Creational Patterns', title: 'Prototype Pattern' },
-  { bucket: 'Phase 5 - Structural Patterns', title: 'Adapter Pattern' },
-  { bucket: 'Phase 5 - Structural Patterns', title: 'Decorator Pattern' },
-  { bucket: 'Phase 5 - Structural Patterns', title: 'Facade Pattern' },
-  { bucket: 'Phase 5 - Structural Patterns', title: 'Composite Pattern' },
-  { bucket: 'Phase 5 - Structural Patterns', title: 'Proxy Pattern' },
-  { bucket: 'Phase 6 - Behavioral Patterns', title: 'Strategy Pattern' },
-  { bucket: 'Phase 6 - Behavioral Patterns', title: 'Observer Pattern' },
-  { bucket: 'Phase 6 - Behavioral Patterns', title: 'Command Pattern' },
-  { bucket: 'Phase 6 - Behavioral Patterns', title: 'State Pattern' },
-  { bucket: 'Phase 6 - Behavioral Patterns', title: 'Chain of Responsibility Pattern' },
-  { bucket: 'Phase 6 - Behavioral Patterns', title: 'Template Method Pattern' },
-  { bucket: 'Phase 7 - LLD Workflow', title: 'Requirements Gathering' },
-  { bucket: 'Phase 7 - LLD Workflow', title: 'Flow Mapping' },
-  { bucket: 'Phase 7 - LLD Workflow', title: 'Entity Extraction' },
-  { bucket: 'Phase 7 - LLD Workflow', title: 'Relationship Design' },
-  { bucket: 'Phase 7 - LLD Workflow', title: 'Interface Design' },
-  { bucket: 'Phase 7 - LLD Workflow', title: 'API Design (CRUD/REST)' },
-  { bucket: 'Phase 7 - LLD Workflow', title: 'Storage Layer Design' },
-  { bucket: 'Phase 8 - Machine Coding', title: 'Parking Lot' },
-  { bucket: 'Phase 8 - Machine Coding', title: 'Library Management System' },
-  { bucket: 'Phase 8 - Machine Coding', title: 'Snake & Ladder' },
-  { bucket: 'Phase 9 - Machine Coding', title: 'Splitwise' },
-  { bucket: 'Phase 9 - Machine Coding', title: 'BookMyShow' },
-  { bucket: 'Phase 9 - Machine Coding', title: 'Elevator System' },
-  { bucket: 'Phase 9 - Machine Coding', title: 'Inventory System' },
-  { bucket: 'Phase 10 - Machine Coding', title: 'Amazon Locker' },
-  { bucket: 'Phase 10 - Machine Coding', title: 'Logging Framework' },
-  { bucket: 'Phase 10 - Machine Coding', title: 'Notification System' },
-  { bucket: 'Phase 10 - Machine Coding', title: 'Leaderboard System' },
-  { bucket: 'Phase 10 - Machine Coding', title: 'Rate Limiter' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Event Ingestion' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Event Processing' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Event Routing' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Event Aggregation & Storage' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Producer Consumer Pattern' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Queue Implementation' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Event Bus' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Async Processing' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Retry & Idempotency' },
-  { bucket: 'Phase 11 - Event Systems', title: 'Deduplication' },
-]
+  const result = []
+  let iLLD = 0, iHLD = 0, iDSA = 0
+  let dayOffset = 0
+  let phase2 = false   // false = LLD active, true = HLD active
 
-const HLD_TOPICS = [
-  { bucket: 'Phase 1 - Scalability', title: 'Horizontal vs Vertical Scaling' },
-  { bucket: 'Phase 1 - Scalability', title: 'Stateless vs Stateful Systems' },
-  { bucket: 'Phase 1 - Scalability', title: 'Throughput & Latency' },
-  { bucket: 'Phase 1 - Scalability', title: 'Availability & Reliability' },
-  { bucket: 'Phase 1 - Scalability', title: 'Fault Tolerance' },
-  { bucket: 'Phase 2 - CAP & Consistency', title: 'CAP Theorem' },
-  { bucket: 'Phase 2 - CAP & Consistency', title: 'CP Systems (MongoDB, HBase)' },
-  { bucket: 'Phase 2 - CAP & Consistency', title: 'AP Systems (Cassandra, DynamoDB)' },
-  { bucket: 'Phase 2 - CAP & Consistency', title: 'Strong Consistency' },
-  { bucket: 'Phase 2 - CAP & Consistency', title: 'Eventual Consistency' },
-  { bucket: 'Phase 2 - CAP & Consistency', title: 'Read-after-write & Causal Consistency' },
-  { bucket: 'Phase 3 - Load Distribution', title: 'Load Balancer' },
-  { bucket: 'Phase 3 - Load Distribution', title: 'Reverse Proxy' },
-  { bucket: 'Phase 3 - Load Distribution', title: 'L4 vs L7 Load Balancer' },
-  { bucket: 'Phase 3 - Load Distribution', title: 'Health Checks & Sticky Sessions' },
-  { bucket: 'Phase 4 - SQL Databases', title: 'Normalization' },
-  { bucket: 'Phase 4 - SQL Databases', title: 'Indexing' },
-  { bucket: 'Phase 4 - SQL Databases', title: 'Transactions & ACID' },
-  { bucket: 'Phase 4 - SQL Databases', title: 'Partitioning' },
-  { bucket: 'Phase 5 - NoSQL Databases', title: 'Key-Value Stores (Redis, DynamoDB)' },
-  { bucket: 'Phase 5 - NoSQL Databases', title: 'Document Stores (MongoDB)' },
-  { bucket: 'Phase 5 - NoSQL Databases', title: 'Column Stores (Cassandra)' },
-  { bucket: 'Phase 5 - NoSQL Databases', title: 'Graph Databases (Neo4j)' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Sharding' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Replication' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Leader-Follower Replication' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Multi-region Replication' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Partition Key Design' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Secondary & Composite Index' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Hot Partition Mitigation' },
-  { bucket: 'Phase 6 - Storage Scaling', title: 'Pagination Patterns' },
-  { bucket: 'Phase 7 - Caching', title: 'Cache Aside Pattern' },
-  { bucket: 'Phase 7 - Caching', title: 'Write Through & Write Back' },
-  { bucket: 'Phase 7 - Caching', title: 'Read Through Pattern' },
-  { bucket: 'Phase 7 - Caching', title: 'Redis Deep Dive' },
-  { bucket: 'Phase 7 - Caching', title: 'Cache Invalidation Strategies' },
-  { bucket: 'Phase 7 - Caching', title: 'TTL & Distributed Cache' },
-  { bucket: 'Phase 7 - Caching', title: 'Cache Stampede & Hot Keys' },
-  { bucket: 'Phase 8 - Messaging', title: 'Message Queue' },
-  { bucket: 'Phase 8 - Messaging', title: 'Pub/Sub Pattern' },
-  { bucket: 'Phase 8 - Messaging', title: 'Event Driven Architecture' },
-  { bucket: 'Phase 8 - Messaging', title: 'Stream Processing' },
-  { bucket: 'Phase 8 - Messaging', title: 'Kafka Topics & Partitions' },
-  { bucket: 'Phase 8 - Messaging', title: 'Consumer Groups & Ordering' },
-  { bucket: 'Phase 8 - Messaging', title: 'Offset Management & Replay' },
-  { bucket: 'Phase 8 - Messaging', title: 'Dead Letter Queue' },
-  { bucket: 'Phase 8 - Messaging', title: 'Message Deduplication & Idempotency' },
-  { bucket: 'Phase 9 - Observability', title: 'Centralized Logging (ELK, CloudWatch)' },
-  { bucket: 'Phase 9 - Observability', title: 'Log Aggregation' },
-  { bucket: 'Phase 9 - Observability', title: 'Metrics - Counters, Gauges, Histograms' },
-  { bucket: 'Phase 9 - Observability', title: 'Distributed Tracing' },
-  { bucket: 'Phase 9 - Observability', title: 'Correlation IDs & Request Flow Tracking' },
-  { bucket: 'Phase 9 - Observability', title: 'OpenTelemetry & Jaeger' },
-  { bucket: 'Phase 10 - Networking', title: 'DNS' },
-  { bucket: 'Phase 10 - Networking', title: 'CDN' },
-  { bucket: 'Phase 10 - Networking', title: 'API Gateway' },
-  { bucket: 'Phase 10 - Networking', title: 'TLS/SSL & HTTP' },
-  { bucket: 'Phase 10 - Networking', title: 'WebSocket' },
-  { bucket: 'Phase 11 - Reliability', title: 'Rate Limiting' },
-  { bucket: 'Phase 11 - Reliability', title: 'Circuit Breaker' },
-  { bucket: 'Phase 11 - Reliability', title: 'Retry with Backoff' },
-  { bucket: 'Phase 11 - Reliability', title: 'Bulkhead Pattern' },
-  { bucket: 'Phase 11 - Reliability', title: 'Failover Strategies' },
-  { bucket: 'Phase 12 - Security', title: 'Authentication & Authorization' },
-  { bucket: 'Phase 12 - Security', title: 'OAuth 2.0' },
-  { bucket: 'Phase 12 - Security', title: 'JWT' },
-  { bucket: 'Phase 12 - Security', title: 'RBAC' },
-  { bucket: 'Phase 13 - AI & Agentic', title: 'RAG Architecture' },
-  { bucket: 'Phase 13 - AI & Agentic', title: 'Embeddings & Vector DB' },
-  { bucket: 'Phase 13 - AI & Agentic', title: 'Agent Design & Tool Calling' },
-  { bucket: 'Phase 13 - AI & Agentic', title: 'Context Retrieval & Tool Orchestration' },
-  { bucket: 'Phase 13 - AI & Agentic', title: 'Agent Memory & SOP Retrieval' },
-  { bucket: 'Phase 14 - Systems Design', title: 'URL Shortener' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Pastebin' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Rate Limiter Design' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Chat Application' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Notification System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Search Autocomplete' },
-  { bucket: 'Phase 14 - Systems Design', title: 'File Storage System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Instagram Feed' },
-  { bucket: 'Phase 14 - Systems Design', title: 'WhatsApp System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'YouTube System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Uber System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Ticket Routing System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Bug Triage System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Observability Pipeline' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Metrics Aggregation System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Event Tracking System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'FireTV Metrics Pipeline' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Billing Aggregation System' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Ad Impression Tracking' },
-  { bucket: 'Phase 14 - Systems Design', title: 'Agentic Ticket Triage' },
-]
+  while (iLLD < lldList.length || iHLD < hldList.length || iDSA < dsaList.length) {
+    let dayUsed = 0
+    const dateStr = addDaysToStr(startDate, dayOffset)
 
-export function generateInitialData() {
-  const today = new Date().toISOString().split('T')[0]
-  const dsaTopics = assignDates(DSA_TOPICS, 'DSA', 3, today)
-  const lldTopics = assignDates(LLD_TOPICS, 'LLD', 2, today)
-  const hldTopics = assignDates(HLD_TOPICS, 'HLD', 2, today)
+    // ── Fill primary section (LLD or HLD) ─────────────────
+    const mainList    = phase2 ? hldList : lldList
+    const mainSection = phase2 ? 'HLD'   : 'LLD'
+    let   mi          = phase2 ? iHLD    : iLLD
 
+    // If DSA is exhausted, let the primary section fill the entire day
+    const mainCap = iDSA >= dsaList.length ? totalSoftCap : primarySoftCap
+
+    while (mi < mainList.length) {
+      const est = mainList[mi].est || 30
+      if (dayUsed > 0 && dayUsed + est > mainCap) break
+      result.push(makeTopic(mainSection, mainList[mi], dateStr))
+      dayUsed += est
+      mi++
+    }
+    if (phase2) iHLD = mi; else iLLD = mi
+
+    // ── Fill DSA with whatever budget remains ──────────────
+    // If the primary section is exhausted, DSA can use the whole day budget
+    const dsaCap = mi >= mainList.length ? totalSoftCap : totalSoftCap
+
+    while (iDSA < dsaList.length) {
+      const est = dsaList[iDSA].est || 30
+      if (dayUsed > 0 && dayUsed + est > dsaCap) break
+      result.push(makeTopic('DSA', dsaList[iDSA], dateStr))
+      dayUsed += est
+      iDSA++
+    }
+
+    dayOffset++
+
+    // Switch to phase 2 once LLD is done
+    if (!phase2 && iLLD >= lldList.length) phase2 = true
+  }
+
+  return result
+}
+
+export function generateInitialData(startDate, maxDailyMins = 150) {
+  const base   = startDate || localDateStr()
+  const topics = buildSchedule(TOPICS.LLD, TOPICS.HLD, TOPICS.DSA, maxDailyMins, base)
   let uid = 1
-  const topics = [...dsaTopics, ...lldTopics, ...hldTopics].map(t => ({
-    ...t,
-    id: `topic-${uid++}`,
-  }))
+  return { topics: topics.map(t => ({ ...t, id: `topic-${uid++}` })) }
+}
 
-  return { topics }
+// Re-plans all incomplete topics starting from `startDate` using the same
+// combined-pool logic. Preserves every field on each topic (id, notes,
+// confidence, resources…) — only `scheduledDate` is updated.
+// Existing sort order (by scheduledDate then id) keeps the original learning
+// sequence intact within each section.
+export function replanFromDate(existingTopics, startDate, maxDailyMins = 150) {
+  const byDate = (a, b) =>
+    a.scheduledDate.localeCompare(b.scheduledDate) || a.id.localeCompare(b.id)
+
+  const incomplete = existingTopics.filter(t => !t.completed)
+  const lld = incomplete.filter(t => t.section === 'LLD').sort(byDate)
+  const hld = incomplete.filter(t => t.section === 'HLD').sort(byDate)
+  const dsa = incomplete.filter(t => t.section === 'DSA').sort(byDate)
+
+  // Reuse buildSchedule but pass existing topic objects; use estimatedTime
+  // (Firestore field) instead of est (topics.json field).
+  return buildScheduleFromExisting(lld, hld, dsa, maxDailyMins, startDate)
+}
+
+function buildScheduleFromExisting(lldList, hldList, dsaList, maxDailyMins, startDate) {
+  const primarySoftCap = Math.round(maxDailyMins * 0.6) + OVERFLOW_MINS
+  const totalSoftCap   = maxDailyMins + OVERFLOW_MINS
+
+  const result = []
+  let iLLD = 0, iHLD = 0, iDSA = 0, dayOffset = 0
+  let phase2 = lldList.length === 0   // skip straight to phase 2 if LLD is done
+
+  while (iLLD < lldList.length || iHLD < hldList.length || iDSA < dsaList.length) {
+    let dayUsed = 0
+    const dateStr = addDaysToStr(startDate, dayOffset)
+
+    const mainList    = phase2 ? hldList : lldList
+    const mainSection = phase2 ? 'HLD'   : 'LLD'
+    let   mi          = phase2 ? iHLD    : iLLD
+    const mainCap     = iDSA >= dsaList.length ? totalSoftCap : primarySoftCap
+
+    while (mi < mainList.length) {
+      const est = mainList[mi].estimatedTime || 30
+      if (dayUsed > 0 && dayUsed + est > mainCap) break
+      result.push({ ...mainList[mi], scheduledDate: dateStr })
+      dayUsed += est
+      mi++
+    }
+    if (phase2) iHLD = mi; else iLLD = mi
+
+    while (iDSA < dsaList.length) {
+      const est = dsaList[iDSA].estimatedTime || 30
+      if (dayUsed > 0 && dayUsed + est > totalSoftCap) break
+      result.push({ ...dsaList[iDSA], scheduledDate: dateStr })
+      dayUsed += est
+      iDSA++
+    }
+
+    dayOffset++
+    if (!phase2 && iLLD >= lldList.length) phase2 = true
+  }
+
+  return result
 }

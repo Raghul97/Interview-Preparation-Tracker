@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import Sidebar from './components/Sidebar'
 import Dashboard from './pages/Dashboard'
 import PhasesPage from './pages/PhasesPage'
+import GraphPage from './pages/GraphPage'
 import LoginPage from './pages/LoginPage'
 
 function AppContent() {
@@ -22,6 +23,7 @@ function AppContent() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/phases" element={<PhasesPage />} />
+            <Route path="/graph" element={<GraphPage />} />
           </Routes>
         </main>
       </div>
